@@ -20,7 +20,9 @@
 
 package io.mapsmessaging.utilities.threads.tasks;
 
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 
 /**
  * This interface defines the standard Task Scheduler functions
@@ -30,6 +32,12 @@ import java.util.concurrent.ExecutorService;
  *  @version 1.0
  */
 public interface TaskScheduler extends ExecutorService {
+
+  /**
+   * Submits a task without starting an inline runner on the submitting thread.
+   * If a runner already owns the queue, the task is queued for that runner.
+   */
+  <T> Future<T> submitAsync(Callable<T> task);
 
   boolean isEmpty();
 

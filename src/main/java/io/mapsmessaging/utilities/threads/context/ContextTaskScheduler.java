@@ -53,6 +53,16 @@ public class ContextTaskScheduler extends ConcurrentTaskScheduler {
 
   @NotNull
   @Override
+  public <T> Future<T> submitAsync(@NotNull Callable<T> task) {
+    rejectIfShutdown();
+
+    logger.log(ThreadLoggingMessages.SCHEDULER_SUBMIT_TASK, task.getClass());
+
+    return addTask(new FutureTaskAccess<>(task), true);
+  }
+
+  @NotNull
+  @Override
   public <T> Future<T> submit(@NotNull Runnable task, T result) {
     rejectIfShutdown();
 
@@ -73,13 +83,18 @@ public class ContextTaskScheduler extends ConcurrentTaskScheduler {
 
   @Override
   protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task) {
+    return addTask(task, false);
+  }
+
+  @Override
+  protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, boolean async) {
     boolean runnerRequired = reserveTaskSlot();
 
     boolean queued = false;
     try {
       queue.add(task);
       queued = true;
-      executeReservedTaskSlot(runnerRequired);
+      executeReservedTaskSlot(runnerRequired, async);
       return task;
     } finally {
       if (!queued) {

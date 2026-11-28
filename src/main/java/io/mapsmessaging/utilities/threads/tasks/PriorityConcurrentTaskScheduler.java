@@ -72,7 +72,16 @@ public class PriorityConcurrentTaskScheduler extends ConcurrentTaskScheduler imp
     return addTask(task, 0);
   }
 
+  @Override
+  protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, boolean async) {
+    return addTask(task, 0, async);
+  }
+
   protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, int priority) {
+    return addTask(task, priority, false);
+  }
+
+  private <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, int priority, boolean async) {
     validatePriority(priority);
 
     boolean runnerRequired = reserveTaskSlot();
@@ -82,7 +91,7 @@ public class PriorityConcurrentTaskScheduler extends ConcurrentTaskScheduler imp
       logger.log(ThreadLoggingMessages.PRIORITY_SUBMIT, task.getClass().getName(), priority);
       queues.get(priority).add(task);
       queued = true;
-      executeReservedTaskSlot(runnerRequired);
+      executeReservedTaskSlot(runnerRequired, async);
       return task;
     } finally {
       if (!queued) {
@@ -98,6 +107,16 @@ public class PriorityConcurrentTaskScheduler extends ConcurrentTaskScheduler imp
     logger.log(ThreadLoggingMessages.SCHEDULER_SUBMIT_TASK, task.getClass());
 
     return addTask(new FutureTask<>(task), priority);
+  }
+
+  @Override
+  public <T> Future<T> submitAsync(@NonNull @NotNull Callable<T> task, int priority) {
+    rejectIfShutdown();
+    validatePriority(priority);
+
+    logger.log(ThreadLoggingMessages.SCHEDULER_SUBMIT_TASK, task.getClass());
+
+    return addTask(new FutureTask<>(task), priority, true);
   }
 
   @Override

@@ -204,6 +204,16 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
 
   @NotNull
   @Override
+  public <T> Future<T> submitAsync(@NotNull Callable<T> task) {
+    rejectIfShutdown();
+
+    logger.log(ThreadLoggingMessages.SCHEDULER_SUBMIT_TASK, task.getClass());
+
+    return addTask(new FutureTask<>(task), true);
+  }
+
+  @NotNull
+  @Override
   public <T> Future<T> submit(@NotNull Runnable task, T result) {
     rejectIfShutdown();
 
@@ -397,6 +407,8 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
 
   protected abstract <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task);
 
+  protected abstract <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, boolean async);
+
   protected void internalExecuteQueue(int maxTaskExecutions) {
     Map<String, String> logContext = ThreadContext.getContext();
     ThreadStateContext originalDomain = ThreadLocalContext.get();
@@ -437,8 +449,12 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
   }
 
   protected void executeReservedTaskSlot(boolean runnerRequired) {
+    executeReservedTaskSlot(runnerRequired, false);
+  }
+
+  protected void executeReservedTaskSlot(boolean runnerRequired, boolean async) {
     if (runnerRequired) {
-      if (offloadPreferred && nanoTime() - lastOffloadActivityNanos < offloadIdleNanos()) {
+      if (async || (offloadPreferred && nanoTime() - lastOffloadActivityNanos < offloadIdleNanos())) {
         offloadQueue();
       } else {
         internalExecuteQueue(MAX_TASK_EXECUTION_EXTERNAL_THREAD);

@@ -36,4 +36,7 @@ public interface PriorityTaskScheduler extends TaskScheduler {
 
   <T> Future<T> submit(@NonNull @NotNull Callable<T> task,  int priority);
 
+  /** Submits a task at the specified priority, offloading immediately if the queue is idle. */
+  <T> Future<T> submitAsync(@NonNull @NotNull Callable<T> task, int priority);
+
 }

@@ -52,13 +52,18 @@ public class SingleConcurrentTaskScheduler extends ConcurrentTaskScheduler {
 
   @Override
   protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task) {
+    return addTask(task, false);
+  }
+
+  @Override
+  protected <T> FutureTask<T> addTask(@NonNull @NotNull FutureTask<T> task, boolean async) {
     boolean runnerRequired = reserveTaskSlot();
 
     boolean queued = false;
     try {
       queue.add(task);
       queued = true;
-      executeReservedTaskSlot(runnerRequired);
+      executeReservedTaskSlot(runnerRequired, async);
       return task;
     } finally {
       if (!queued) {
