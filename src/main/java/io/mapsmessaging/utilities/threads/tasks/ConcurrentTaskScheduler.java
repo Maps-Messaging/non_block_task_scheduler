@@ -93,11 +93,10 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
   protected static final int MAX_TASK_EXECUTION_SCHEDULED_THREAD = Integer.MAX_VALUE;
 
   private static final String DOMAIN = "domain";
-  private static final long DEFAULT_OFFLOAD_IDLE_MILLIS = 10L;
+  private static final long DEFAULT_OFFLOAD_IDLE_MILLIS = 100L;
 
   private final ThreadStateContext context;
-  private final long offloadIdleNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L,
-      Long.getLong("OffloadIdleMillis", DEFAULT_OFFLOAD_IDLE_MILLIS)));
+  private final long offloadIdleNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, Long.getLong("OffloadIdleMillis", DEFAULT_OFFLOAD_IDLE_MILLIS)));
   private volatile long lastOffloadActivityNanos;
   private volatile boolean offloadPreferred;
 
