@@ -51,7 +51,8 @@ import org.jetbrains.annotations.Nullable;
  * <br>
  * It has no threads itself, rather, when a task is added to schedule, if it is the first task to be queued then this thread is used
  * to execute the task and any additional tasks that have been queued while the first task was running. If this thread runs more than
- * a configured number of tasks then it will off-load future tasks to a dedicated thread and unwind itself.
+ * a configured number of tasks then it will off-load future tasks to a shared executor and unwind itself.
+ * After offloading, subsequent bursts use the shared executor until the configured idle period expires.
  * <br>
  * This reduces the overall number of threads that are just waiting on queues and reduces the time for a task to be executed. The important
  * aspect of this mechanism is that no locks are required to add or execute tasks and can be used to remove the standard
@@ -92,8 +93,13 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
   protected static final int MAX_TASK_EXECUTION_SCHEDULED_THREAD = Integer.MAX_VALUE;
 
   private static final String DOMAIN = "domain";
+  private static final long DEFAULT_OFFLOAD_IDLE_MILLIS = 10L;
 
   private final ThreadStateContext context;
+  private final long offloadIdleNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L,
+      Long.getLong("OffloadIdleMillis", DEFAULT_OFFLOAD_IDLE_MILLIS)));
+  private volatile long lastOffloadActivityNanos;
+  private volatile boolean offloadPreferred;
 
   protected final Logger logger;
   protected final AtomicLong outstanding;
@@ -433,13 +439,37 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
 
   protected void executeReservedTaskSlot(boolean runnerRequired) {
     if (runnerRequired) {
-      internalExecuteQueue(MAX_TASK_EXECUTION_EXTERNAL_THREAD);
+      if (offloadPreferred && nanoTime() - lastOffloadActivityNanos < offloadIdleNanos()) {
+        offloadQueue();
+      } else {
+        internalExecuteQueue(MAX_TASK_EXECUTION_EXTERNAL_THREAD);
+      }
     }
   }
 
   protected void releaseReservedTaskSlot() {
     decrementOutstanding();
     signalTerminatedIfComplete();
+  }
+
+  long nanoTime() {
+    return System.nanoTime();
+  }
+
+  long offloadIdleNanos() {
+    return offloadIdleNanos;
+  }
+
+  private void markOffloadActivity() {
+    lastOffloadActivityNanos = nanoTime();
+    offloadPreferred = true;
+  }
+
+  private void offloadQueue() {
+    markOffloadActivity();
+    logger.log(ThreadLoggingMessages.SCHEDULER_THREAD_OFF_LOADING);
+    offloadedCount.increment();
+    executorOffloadService.submit(offloadThread);
   }
 
   private void taskRun(int maxTaskExecutions) {
@@ -466,6 +496,10 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
       Thread.interrupted();
       runnerCount++;
 
+      // Refresh before releasing ownership: a new submitter can acquire it as soon as the count reaches zero.
+      if (maxTaskExecutions == MAX_TASK_EXECUTION_SCHEDULED_THREAD) {
+        markOffloadActivity();
+      }
       long count = decrementOutstanding();
 
       if (count == 0) {
@@ -475,9 +509,7 @@ public abstract class ConcurrentTaskScheduler implements TaskScheduler {
       }
 
       if (runnerCount >= maxTaskExecutions) {
-        logger.log(ThreadLoggingMessages.SCHEDULER_THREAD_OFF_LOADING);
-        offloadedCount.increment();
-        executorOffloadService.submit(offloadThread);
+        offloadQueue();
         return;
       }
     }
